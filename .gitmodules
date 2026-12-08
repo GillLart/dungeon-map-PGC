@@ -1,0 +1,3 @@
+[submodule "external/wfc_2019f"]
+	path = external/wfc_2019f
+	url = https://github.com/ikarth/wfc_2019f.git

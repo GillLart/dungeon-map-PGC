@@ -1,0 +1,7 @@
+## Third-party code
+
+- **WaveFunctionCollapse solver:** [wfc_2019f](https://github.com/ikarth/wfc_2019f)
+  by Isaac Karth, used unmodified under the MIT License.
+  Based on Maxim Gumin's original [WaveFunctionCollapse](https://github.com/mxgmn/WaveFunctionCollapse).
+- **Genetic algorithm framework:** [DEAP](https://github.com/DEAP/deap)
+  (Fortin et al., 2012), installed via pip and used under the LGPL v3.
