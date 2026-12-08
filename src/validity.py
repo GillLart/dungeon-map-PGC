@@ -1,4 +1,5 @@
 # validity checker for WFC and GA maps
+import tileset as T
 
 # check that every pair of neighbouring tiles follows ADJECENCY (will be defined in tileset.py)
 def is_adjacent(grid):
@@ -23,6 +24,10 @@ def find_violations(grid):
 
 def is_valid(grid):
     valid = False 
+    if len(find_violations(grid)) == 0:
+        valid = True
+    else:
+        return valid 
 
     #return valid
-    return NotImplemented 
+    return valid
