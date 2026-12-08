@@ -1,0 +1,1 @@
+# For tiles, adjacency rules and weights (WFC and GA will both use) 
