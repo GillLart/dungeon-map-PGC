@@ -1,6 +1,11 @@
 # room and obsticle counts ,coverage, eveness
 import tileset as T
 
+# a regiom is a room if it contains atleast one 2x2 block of walkable tiles
+def is_room():
+
+    return NotImplemented
+
 #num of seprate floor regions bounded by walls and doors (find using flood fill on the grid)
 def count_rooms(grid):
 
