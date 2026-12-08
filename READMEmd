@@ -1,6 +1,7 @@
 ## dungeon genrator proj
 
-Comparing two procedural content generators, wave function collapse and a genetic algorithm, on how widely and evenly their valid dungon maps spread across room count by obsticle count using expressive range 
+Comparing two procedural content generators, wave function collapse and a genetic algorithm, on how widely and evenly their valid dungon maps spread across room count by obsticle count using expressive range.
+ 
 ## Third-party code
 
 - **WaveFunctionCollapse solver:** [wfc_2019f](https://github.com/ikarth/wfc_2019f)
