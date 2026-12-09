@@ -27,7 +27,8 @@ def parse(text):
         for x, ch in enumerate(row):
             if ch in SIMPLE:
                 grid[y, x] = SIMPLE[ch]
-            else:  # locked door: H if walls left and right, else V
+            # locked door: H if walls left and right, else V    
+            else:  
                 colour = next(c for c in T.COLOURS if c[0] == ch)
                 left = row[x - 1] if x > 0 else "#"
                 right = row[x + 1] if x < w - 1 else "#"
@@ -97,12 +98,13 @@ CASES = [
         #########"""),        
 ]
 
-failed = 0
-for name, expected, text in CASES:
-    violations = find_violations(parse(text))
-    ok = (len(violations) == 0) == expected
-    failed += not ok
-    print(f"{'PASS' if ok else 'FAIL'}  {name}: "
-          f"{'valid' if not violations else violations}")
-print(f"\n{len(CASES) - failed}/{len(CASES)} tests passed")
-sys.exit(1 if failed else 0)
+if __name__ == "__main__":
+    failed = 0
+    for name, expected, text in CASES:
+        violations = find_violations(parse(text))
+        ok = (len(violations) == 0) == expected
+        failed += not ok
+        print(f"{'PASS' if ok else 'FAIL'}  {name}: "
+            f"{'valid' if not violations else violations}")
+    print(f"\n{len(CASES) - failed}/{len(CASES)} tests passed")
+    sys.exit(1 if failed else 0)
