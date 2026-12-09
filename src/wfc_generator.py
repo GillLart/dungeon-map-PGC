@@ -23,6 +23,8 @@ def build_adjecency():
 _ADJ = build_adjecency()
 _WEIGHTS = np.array([T.WEIGHTS[t] for t in range(_N_TILES)], dtype=float)
 
+# one step into the map from each side, for the cell inside an entrance
+_INWARD = {"left": (1, 0), "right": (-1, 0), "top": (0, 1), "bottom": (0, -1)}
 
 # one run of the solver makeWave then run 
 #should return a grid or None on a Contradiction
@@ -31,7 +33,7 @@ def wfc_attempt(rng):
 
     Before solving, the map's outer ring is fixed to WALL (matching
     validity.py, which treats everything outside the map as wall), except for
-    one START and one EXIT pre-placed on opposite sides, as for the GA.
+    one START and one EXIT pre-placed on opposite sides and the cell just inside each is FLOOR, as for the GA.
     WFC cannot place START or EXIT anywhere else; it fills in everything else.
     """
     width, height = T.GRID_SIZE
@@ -56,6 +58,16 @@ def wfc_attempt(rng):
     for (x, y), tile in (((start_x, start_y), T.START), ((exit_x, exit_y), T.EXIT)):
         wave[:, x, y] = False
         wave[tile, x, y] = True
+
+    for (x, y), tile in (((start_x, start_y), T.START), ((exit_x, exit_y), T.EXIT)):
+        wave[:, x, y] = False
+        wave[tile, x, y] = True
+        # the cell just inside each entrance is FLOOR, so a wall can't seal it
+        dx, dy = _INWARD[T.side_of(x, y)]
+        wave[:, x + dx, y + dy] = False
+        wave[T.FLOOR, x + dx, y + dy] = True        
+
+
 
     # Small random values only break ties between equally uncertain cells.
     tie_break = rng.random((width, height)) * 0.1
