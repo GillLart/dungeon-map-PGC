@@ -1,7 +1,7 @@
 # metrics for the expressive range analysis (used for both generators)
 #  room and obsticle counts ,coverage, eveness
 import tileset as T
-from validity import label_rooms
+from validity import label_rooms, real_rooms
 import math
 from collections import Counter
 import numpy as np
@@ -25,14 +25,8 @@ def count_rooms(grid):
     if not ROOMS_NEED_2X2:
         return n_regions
 
-    walkable = labels > 0
-    # True at (y, x) when the 2x2 block starting there is all walkable.
-    block = (walkable[:-1, :-1] & walkable[1:, :-1] &
-             walkable[:-1, 1:] & walkable[1:, 1:])
-    # Every cell of such a block is in the same region, so its top-left
-    # corner's label identifies the region.
-    regions_with_block = np.unique(labels[:-1, :-1][block])
-    return int(len(regions_with_block))
+    # same definition of a room as validity.py uses
+    return len(real_rooms(labels))
 
 # total obsticles, and a count for each type 
 def count_obsticles(grid):

@@ -30,6 +30,19 @@ def  label_rooms(grid):
 
     return labels, n_rooms  
 
+# which labelled areas are real rooms: those containing at least one 2x2 block
+# of walkable tiles (so one-tile hallways and tiny pockets are not rooms).
+# measure.py uses this too, so rooms are defined the same way when checked
+# and when counted
+def real_rooms(labels):
+    walkable = labels > 0
+    # True at (y, x) when the 2x2 block starting there is all walkable
+    block = (walkable[:-1, :-1] & walkable[1:, :-1] &
+             walkable[:-1, 1:] & walkable[1:, 1:])
+    # every cell of such a block is in the same area, so its top-left
+    # corner's label identifies the area
+    return set(int(r) for r in np.unique(labels[:-1, :-1][block]))
+
 # the most the player can reach from START, opening locked doors with keys.
 # any key opens any one locked door and is then used up, so the ORDER of
 # opening doors can matter (opening a door to a dead end can waste the key
@@ -144,7 +157,8 @@ def check_entrances(grid):
         violations.append(("placement", "start and exit not on opposite sides"))
     return violations
 
-# check exit, every room, every key and every locked door can be reached (in some order of opening doors)
+# check exit, every real room, every key, locked door, enemy and trap can be reached
+# (in some order of opening doors); tiny sealed-off pockets with nothing in them are allowed
 def is_reachable(grid):
     
     if np.count_nonzero(grid == T.START) != 1:
@@ -170,11 +184,17 @@ def is_reachable(grid):
     for _ in range(int(np.count_nonzero(locked & ~reached))):
         violations.append(("reachability", "locked door never opened"))
 
-    labels, n_rooms = label_rooms(grid)
-    reached_rooms = set(np.unique(labels[reached])) - {0}
-    for room in range(1, n_rooms + 1):
-        if room not in reached_rooms:
-            violations.append(("reachability", f"room {room} not reachable"))
+    # enemies and traps the player can never meet should not count on the
+    # obstacle axis, so they must be reachable too
+    for tile, name in ((T.ENEMY, "enemy"), (T.TRAP, "trap")):
+        for _ in range(int(np.count_nonzero((grid == tile) & ~reached))):
+            violations.append(("reachability", f"{name} not reachable"))
+
+    # only real rooms (with a 2x2 block) must be reachable
+    labels, _ = label_rooms(grid)
+    reached_areas = set(int(r) for r in np.unique(labels[reached])) - {0}
+    for room in sorted(real_rooms(labels) - reached_areas):
+        violations.append(("reachability", f"room {room} not reachable"))
    
     return violations
 

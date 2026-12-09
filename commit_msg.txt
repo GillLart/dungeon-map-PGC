@@ -1,0 +1,29 @@
+﻿Fix room overlap and reachability; add GA baseline; record both baselines
+
+- ga_generator.py: separate_rooms() skips rooms that overlap an earlier
+  room or its wall ring (as So et al. 2024 exclude overlapping rooms)
+- validity.py: real_rooms() = areas with a 2x2 walkable block; only these
+  must be reachable. Every enemy and trap must also be reachable.
+- measure.py: count_rooms() uses real_rooms(), one shared definition
+- Tests: no overlapping rooms; empty pocket valid; enemy in pocket and
+  trap in sealed hallway invalid (validity 19/19, all others pass)
+- tests/baseline_ga.py: new, describes 100 GA maps (rooms, obstacles,
+  generations, evaluations)
+- tests/baseline_wfc.py: also summarises valid maps, for comparison
+- results/baseline_wfc.txt, results/baseline_ga.txt: seed 1, 100 maps
+
+Baseline results (untuned placeholder settings):
+- GA: 100/100 valid, all in the first population (reported as finding);
+  rooms 1-6 (5 one-room, 50 with 4+), 61 with a locked door; 32 ms/map
+- WFC: 0/100 valid, 0 contradictions, 0 placement failures;
+  reachability 98, key/door count 86; 750 ms per attempt.
+  Walls split the map into sealed pockets; some entrances sealed by a
+  wall directly inside them; key weight is double each door weight, and
+  WFC's local rules cannot enforce a global key = door count.
+
+Next (WFC pilot, one change at a time, each run saved to its own file):
+1. Set the tile inside each entrance to FLOOR in wfc_attempt (as the
+   GA decoder carves a corridor from each entrance)
+2. Try WALL weight 6, 4, 3, 2 and compare reachability failures
+3. Make the key weight equal the total locked-door weight (0.1 vs
+   0.05 + 0.05) and compare count failures

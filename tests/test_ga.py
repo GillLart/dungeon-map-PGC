@@ -38,6 +38,17 @@ check("wall border with START and EXIT on opposite sides",
 check("every decoded map has exactly one start and one exit",
       all((g == T.START).sum() == 1 and (g == T.EXIT).sum() == 1 for g in grids))
 
+def rooms_separate(rooms):
+    for i, (x, y, w, h, _) in enumerate(rooms):
+        for kx, ky, kw, kh, _ in rooms[:i]:
+            if x < kx + kw + 1 and kx < x + w + 1 and y < ky + kh + 1 and ky < y + h + 1:
+                return False
+    return True
+
+random.seed(1)
+check("kept rooms never overlap each other or each other's walls",
+      all(rooms_separate(G.separate_rooms(G.random_individual()["rooms"])) for _ in range(500)))
+
 ind = G.random_individual()
 copy = G.toolbox.clone(ind)
 copy["rooms"].append([1, 1, 2, 2, 0])

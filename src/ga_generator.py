@@ -94,7 +94,9 @@ def decode(individual):
     """Build the tile grid (indexed [y, x]) described by a genome.
 
     1. Start from solid wall.
-    2. Carve each room's interior as floor.
+    2. Carve each room's interior as floor, skipping any room that would
+       overlap an earlier room or its wall ring, so rooms never merge
+       (as in So et al. 2024, who exclude overlapping rooms).
     3. Join each room to the previous one with an L-shaped corridor; where
        the corridor crosses a room's wall, place a door oriented to suit it.
     4. Put START in the outer wall and EXIT on the opposite side, and join
@@ -103,7 +105,7 @@ def decode(individual):
     """
     width, height = T.GRID_SIZE
     grid = np.full((height, width), T.WALL)
-    rooms = individual["rooms"]
+    rooms = separate_rooms(individual["rooms"])
     if not rooms:
         return grid
 
@@ -157,6 +159,21 @@ def decode(individual):
         else:
             grid[cy, cx] = T.KEY
     return grid
+
+
+# keeps rooms in genome order, skipping any that would overlap an earlier
+# kept room or its wall ring; kept rooms are separated by at least one wall,
+# so they never merge into one area
+def separate_rooms(rooms):
+    kept = []
+    for room in rooms:
+        x, y, w, h, _ = room
+        clashes = any(x < kx + kw + 1 and kx < x + w + 1 and
+                      y < ky + kh + 1 and ky < y + h + 1
+                      for kx, ky, kw, kh, _ in kept)
+        if not clashes:
+            kept.append(room)
+    return kept
 
 
 def _l_path(x0, y0, x1, y1, horizontal_first):
