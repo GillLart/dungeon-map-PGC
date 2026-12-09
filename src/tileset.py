@@ -1,6 +1,6 @@
 # For tiles, adjacency rules and weights (WFC and GA will both use) 
 
-GRID_SIZE = (40,40)
+GRID_SIZE = (25,25)
 # number of colours is the max number of locked doors allowed in a map
 COLOURS = ["RED", "BLUE", "GREEN", "YELLOW", "PURPLE", "ORANGE"]
 
