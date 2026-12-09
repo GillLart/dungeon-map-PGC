@@ -1,7 +1,25 @@
 ## dungeon genrator proj
 
 Comparing two procedural content generators, wave function collapse and a genetic algorithm, on how widely and evenly their valid dungon maps spread across room count by obsticle count using expressive range.
- 
+
+## run tests 
+run any of these for there respective tests:
+
+> python tests/test_wfc.py
+
+
+> python tests/test_validity.py
+
+
+> python tests/test_measure.py
+
+
+baseline (was used to check how wfc gerates / what rate it geerates valid maps):
+
+
+mkdir results -ErrorAction SilentlyContinue
+
+python tests\baseline_wfc.py | Out-File -Encoding utf8 results\baseline_wfc.txt
 ## Third-party code
 
 - **WaveFunctionCollapse solver:** [wfc_2019f](https://github.com/ikarth/wfc_2019f)
