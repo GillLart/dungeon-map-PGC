@@ -5,7 +5,7 @@ from scipy import ndimage
 
 # neighbour tiles are up down left and right
 _FOUR_NEIGHB = np.array([
-    [0,1,1],
+    [0,1,0],
     [1,1,1],
     [0,1,0]
     ])
@@ -13,7 +13,7 @@ _FOUR_NEIGHB = np.array([
 _N = len(T.TILES)
 _ALLOWED_RIGHT =  np.zeros((_N, _N), dtype=bool)
 _ALLOWED_DOWN = np.zeros((_N, _N), dtype=bool)
-for _a in T.ALL_TILES:
+for _a in T.TILES:
     for _b in T.ADJACENCY["right"][_a]:
         _ALLOWED_RIGHT[_a, _b] = True
     for _b in T.ADJACENCY["down"][_a]:
@@ -87,7 +87,7 @@ def check_counts(grid):
     for colour in T.COLOURS:
         n_keys = int(np.count_nonzero(grid == T.KEY[colour]))
         n_doors = int(np.count_nonzero(
-            (grid == T.LOCKED_DOOR_H[colour]) | (grid == T.LOCKED_DOOR_V[colour])))
+            (grid == T.LOCKED_DOOR_HZ[colour]) | (grid == T.LOCKED_DOOR_VER[colour])))
         if n_keys > 1:
             violations.append(("count", f"{n_keys} {colour} keys (max 1)"))
         if n_doors > 1:

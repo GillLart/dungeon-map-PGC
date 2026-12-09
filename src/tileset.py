@@ -87,11 +87,14 @@ def _allow(a, direction, b):
 
 def _build_rules():
     for d in DIRECTIONS:
-        _allow(WALL, d, WALL)                 # walls join walls
+        # walls join walls
+        _allow(WALL, d, WALL)                 
         for a in WALKABLE:
-            _allow(a, d, WALL)                # walkable tiles may touch walls
+            # walkable tiles may touch walls
+            _allow(a, d, WALL) 
             for b in WALKABLE:
-                _allow(a, d, b)               # walkable tiles may touch each other
+                # walkable tiles may touch each other
+                _allow(a, d, b) 
 
     # Doors: walls on two opposite sides, walkable tiles on the other two.
     for door in {DOOR_HZ} | LOCKED_DOORS_H:
