@@ -2,7 +2,7 @@
 
 """
 Characters: # wall  . floor  - | doors  e enemy  ^ trap  S start  X exit
-            r b g keys   R B G locked doors (orientation worked out from walls)
+            k key   L locked door (orientation worked out from walls)
 """
 import sys
 from pathlib import Path
@@ -15,8 +15,7 @@ from validity import find_violations
 
 SIMPLE = {"#": T.WALL, ".": T.FLOOR, "-": T.DOOR_HZ, "|": T.DOOR_VER,
           "e": T.ENEMY, "^": T.TRAP, "S": T.START, "X": T.EXIT}
-for c in T.COLOURS:
-    SIMPLE[c[0].lower()] = T.KEY[c]
+SIMPLE["k"] = T.KEY
 
 
 def parse(text):
@@ -28,74 +27,106 @@ def parse(text):
             if ch in SIMPLE:
                 grid[y, x] = SIMPLE[ch]
             # locked door: H if walls left and right, else V    
-            else:  
-                colour = next(c for c in T.COLOURS if c[0] == ch)
+            elif ch == "L":  
                 left = row[x - 1] if x > 0 else "#"
                 right = row[x + 1] if x < w - 1 else "#"
                 horizontal = left == "#" and right == "#"
-                grid[y, x] = (T.LOCKED_DOOR_HZ if horizontal else T.LOCKED_DOOR_VER)[colour]
+                grid[y, x] = T.LOCKED_DOOR_HZ if horizontal else T.LOCKED_DOOR_VER
+            else:
+                raise ValueError(f"unknown map character {ch!r}")
     return grid
 
 
 CASES = [
     ("valid: key opens door to exit", True, """
         #########
-        #S..#...#
-        #.r.R.X.#
+        S...#...#
+        #.k.L...X
         #...#...#
         #########"""),
     ("valid: unlocked door, enemy, trap", True, """
         #########
-        #S.e|.^X#
-        #...#...#
+        S.e|.^..X
+        #..#....#
         #########"""),
     ("key behind its own door", False, """
         #########
-        #S..#...#
-        #...R.r.#
-        #...#.X.#
+        S...#...#
+        #...L.k.X
+        #...#...#
         #########"""),
     ("no exit", False, """
         #######
-        #S...e#
+        S....e#
         #######"""),
     ("room sealed off", False, """
         ##########
-        #S.X#....#
+        S...#....#
+        #...#....X
         ##########"""),
     ("door with floor above and below it", False, """
         #######
-        #S.|.X#
+        S..|..X
         #.....#
         #######"""),
-    ("key with no door", False, """
+    ("key with no locked door", False, """
         #######
-        #S.r.X#
+        S..k..X
         #######"""),
-    ("chain: red key, then blue key", True, """
+    ("chain: key, then a second key behind the first door", True, """
         #############
-        #S.r#..b#...#
-        #...R...B.X.#
+        S..k#..k#...#
+        #...L...L...X
         #...#...#...#
         #############"""),
-    ("six-colour chain", True, """
-        ########################
-        #S.r#.b#.g#.y#.p#.o#...#
-        #...R..B..G..Y..P..O.X.#
-        #...#..#..#..#..#..#...#
-        ########################"""),
-    ("yellow key behind yellow door", False, """
-        ########################
-        #S.r#.b#.g#.p#.y#.o#...#
-        #...R..B..G..Y..P..O.X.#
-        #...#..#..#..#..#..#...#
-        ########################"""),
-    ("two yellow keys", False, """
+    ("start inside the map", False, """
         #########
-        #S..#.y.#
-        #...Y.X.#
-        #.y.#...#
-        #########"""),        
+        #S..#...#
+        #.k.L...X
+        #...#...#
+        #########"""),
+    ("start in a corner", False, """
+        S########
+        #...#...#
+        #.k.L...X
+        #...#...#
+        #########"""),
+    ("start and exit on adjacent sides", False, """
+        #####X###
+        S...#...#
+        #.k.L...#
+        #...#...#
+        #########"""),
+    ("start and exit on the same side", False, """
+        #########
+        S.......#
+        #.......#
+        X.......#
+        #########"""),
+    ("start not between walls", False, """
+        #########
+        S.......X
+        ........#
+        #.......#
+        #########"""),
+    ("order matters: the right order exists", True, """
+        ###########
+        S.k.L.k...#
+        #...#######
+        #...L.....X
+        ###########"""),
+    ("both keys locked behind doors", False, """
+        ###########
+        S...L.k...#
+        #...#######
+        #...L.k...X
+        ###########"""),
+    ("two keys for one locked door", False, """
+        #########
+        S.k.L.k.X
+        #...#...#
+        #########"""),
+
 ]
 
 if __name__ == "__main__":

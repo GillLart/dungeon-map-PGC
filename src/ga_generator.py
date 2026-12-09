@@ -25,19 +25,18 @@ INITIAL_LOCKS = (0, 3)
 
 # Object kinds stored in genes.
 KIND_ENEMY, KIND_TRAP, KIND_KEY = 0, 1, 2
-N_COLOURS = len(T.COLOURS)
 
 
 # Genome
 # An individual is a dict:
 #   "rooms":   [[x, y, w, h, bend], ...]   interior rectangle; bend chooses
 #                                          the corridor's turn direction
-#   "objects": [[kind, colour, room, rx, ry], ...]   enemy, trap or key
+#   "objects": [[kind, room, rx, ry], ...]   enemy, trap or key
 #                                          placed inside a room
-#   "locks":   [[corridor, colour], ...]   locks the door where that
+#   "locks":   [[corridor], ...]          locks the door where that
 #                                          corridor enters its target room
-#   "start":   [room, rx, ry]
-#   "exit":    [room, rx, ry]
+#   "start":   [side, position]           entrance in the outer wall
+#   "exit":    [position]                 entrance on the side opposite START
 # Room, corridor and position numbers are taken modulo the current number of
 # rooms / room size, so genes stay usable when rooms are added or removed.
 
@@ -57,16 +56,19 @@ def _random_room():
 
 def _random_object():
     return [random.choice((KIND_ENEMY, KIND_TRAP, KIND_KEY)),
-            random.randrange(N_COLOURS), random.randrange(100),
-            random.randrange(100), random.randrange(100)]
+            random.randrange(100), random.randrange(100), random.randrange(100)]
 
 
 def _random_lock():
-    return [random.randrange(100), random.randrange(N_COLOURS)]
+    return [random.randrange(100)]
 
 
-def _random_place():
-    return [random.randrange(100), random.randrange(100), random.randrange(100)]
+def _random_start():
+    return [random.randrange(len(T.SIDES)), random.randrange(1000)]
+
+
+def _random_exit():
+    return [random.randrange(1000)]
 
 # a random room list (room count drawn evenly from defined range) and obsticle list 
 def random_individual():
@@ -75,8 +77,8 @@ def random_individual():
         rooms=[_random_room() for _ in range(random.randint(*INITIAL_ROOMS))],
         objects=[_random_object() for _ in range(random.randint(*INITIAL_OBJECTS))],
         locks=[_random_lock() for _ in range(random.randint(*INITIAL_LOCKS))],
-        start=_random_place(),
-        exit=_random_place(),
+        start=_random_start(),
+        exit=_random_exit(),
     )
 
  
@@ -95,8 +97,9 @@ def decode(individual):
     2. Carve each room's interior as floor.
     3. Join each room to the previous one with an L-shaped corridor; where
        the corridor crosses a room's wall, place a door oriented to suit it.
-    4. Lock the chosen doors, then place enemies, traps and keys in rooms.
-    5. Place exactly one start and one exit last, so nothing overwrites them.
+    4. Put START in the outer wall and EXIT on the opposite side, and join
+       each to its nearest room with a corridor in the same way.
+    5. Lock the chosen doors, then place enemies, traps and keys in rooms.
     """
     width, height = T.GRID_SIZE
     grid = np.full((height, width), T.WALL)
@@ -109,65 +112,82 @@ def decode(individual):
         interior[y:y + h, x:x + w] = True
     grid[interior] = T.FLOOR
 
-    # Corridors and doors. door_cells[k] is where corridor k enters room k.
+    # Corridors between rooms. door_cells[k] is where corridor k enters room k.
     door_cells = {}
     for k in range(1, len(rooms)):
         ax, ay = _centre(rooms[k - 1])
         bx, by = _centre(rooms[k])
-        if rooms[k][4]:   # horizontal leg first, then vertical
-            path = _line(ax, ay, bx, ay) + _line(bx, ay, bx, by)[1:]
-        else:             # vertical leg first, then horizontal
-            path = _line(ax, ay, ax, by) + _line(ax, by, bx, by)[1:]
+        path = _l_path(ax, ay, bx, by, horizontal_first=bool(rooms[k][4]))
+        for cell, room_entered in _carve(grid, interior, rooms, path):
+            if room_entered == k:
+                door_cells[k] = cell
 
-        for i, (cx, cy) in enumerate(path):
-            if interior[cy, cx]:
-                continue
-            px, py = path[i - 1] if i else (cx, cy)
-            moving_horizontally = cy == py
-            next_cell = path[i + 1] if i + 1 < len(path) else (cx, cy)
-            enters_room = interior[next_cell[1], next_cell[0]]
-            leaves_room = interior[py, px]
-            if (enters_room or leaves_room) and grid[cy, cx] == T.WALL:
-                grid[cy, cx] = T.DOOR_VER if moving_horizontally else T.DOOR_HZ
-                if enters_room and _room_at(rooms, *next_cell) == k:
-                    door_cells[k] = (cx, cy)
-            elif grid[cy, cx] == T.WALL:
-                grid[cy, cx] = T.FLOOR
+    # Entrances: START on one side, EXIT on the opposite side, each joined to
+    # its nearest room. The first path cell is the entrance itself (in the
+    # outer wall), so carving starts from the cell inside it.
+    side_index, start_pos = individual["start"]
+    start_side = T.SIDES[side_index % len(T.SIDES)]
+    (exit_pos,) = individual["exit"]
+    for side, pos, tile in ((start_side, start_pos, T.START),
+                            (T.OPPOSITE_SIDE[start_side], exit_pos, T.EXIT)):
+        ex, ey = T.border_cell(side, pos)
+        rx, ry = min((_centre(r) for r in rooms),
+                     key=lambda c: abs(c[0] - ex) + abs(c[1] - ey))
+        path = _l_path(ex, ey, rx, ry, horizontal_first=side in ("left", "right"))
+        _carve(grid, interior, rooms, path, skip_first=True)
+        grid[ey, ex] = tile
 
     # Locked doors.
     if door_cells:
         corridors = sorted(door_cells)
-        for corridor, colour in individual["locks"]:
+        for (corridor,) in individual["locks"]:
             cx, cy = door_cells[corridors[corridor % len(corridors)]]
-            name = T.COLOURS[colour % N_COLOURS]
             if grid[cy, cx] == T.DOOR_HZ:
-                grid[cy, cx] = T.LOCKED_DOOR_HZ[name]
+                grid[cy, cx] = T.LOCKED_DOOR_HZ
             elif grid[cy, cx] == T.DOOR_VER:
-                grid[cy, cx] = T.LOCKED_DOOR_VER[name]
+                grid[cy, cx] = T.LOCKED_DOOR_VER
 
     # Enemies, traps and keys inside rooms.
-    for kind, colour, room, rx, ry in individual["objects"]:
+    for kind, room, rx, ry in individual["objects"]:
         cx, cy = _cell_in_room(rooms[room % len(rooms)], rx, ry)
         if kind == KIND_ENEMY:
             grid[cy, cx] = T.ENEMY
         elif kind == KIND_TRAP:
             grid[cy, cx] = T.TRAP
         else:
-            grid[cy, cx] = T.KEY[T.COLOURS[colour % N_COLOURS]]
-
-    # Exactly one start and one exit. If both genes point at the same cell,
-    # the exit moves one cell along (every room is at least 2 wide).
-    room, rx, ry = individual["start"]
-    start_room = rooms[room % len(rooms)]
-    sx, sy = _cell_in_room(start_room, rx, ry)
-    room, rx, ry = individual["exit"]
-    exit_room = rooms[room % len(rooms)]
-    ex, ey = _cell_in_room(exit_room, rx, ry)
-    if (ex, ey) == (sx, sy):
-        ex, ey = _cell_in_room(exit_room, rx + 1, ry)
-    grid[sy, sx] = T.START
-    grid[ey, ex] = T.EXIT
+            grid[cy, cx] = T.KEY
     return grid
+
+
+def _l_path(x0, y0, x1, y1, horizontal_first):
+    """Cells on an L-shaped path from (x0, y0) to (x1, y1)."""
+    if horizontal_first:
+        return _line(x0, y0, x1, y0) + _line(x1, y0, x1, y1)[1:]
+    return _line(x0, y0, x0, y1) + _line(x0, y1, x1, y1)[1:]
+
+
+def _carve(grid, interior, rooms, path, skip_first=False):
+    """Carve a corridor along path: floor through solid wall, and a door
+    wherever the path crosses into or out of a room.
+
+    Returns [(door cell, index of the room it opens into, or None), ...].
+    """
+    doors = []
+    for i, (cx, cy) in enumerate(path):
+        if (skip_first and i == 0) or interior[cy, cx]:
+            continue
+        px, py = path[i - 1] if i else (cx, cy)
+        moving_horizontally = cy == py
+        nx, ny = path[i + 1] if i + 1 < len(path) else (cx, cy)
+        enters_room = interior[ny, nx]
+        leaves_room = interior[py, px]
+        if (enters_room or leaves_room) and grid[cy, cx] == T.WALL:
+            grid[cy, cx] = T.DOOR_VER if moving_horizontally else T.DOOR_HZ
+            doors.append(((cx, cy), _room_at(rooms, nx, ny) if enters_room else None))
+        elif grid[cy, cx] == T.WALL:
+            grid[cy, cx] = T.FLOOR
+    return doors
+
 
 def _centre(room):
     x, y, w, h, _ = room
@@ -239,7 +259,10 @@ def mutate(individual):
     elif choice == 7 and locks:                       # remove a lock
         locks.pop(random.randrange(len(locks)))
     else:                                             # move the start or exit
-        individual[random.choice(("start", "exit"))] = _random_place()
+        if random.random() < 0.5:
+            individual["start"] = _random_start()
+        else:
+            individual["exit"] = _random_exit()
     return (individual,)
 
 

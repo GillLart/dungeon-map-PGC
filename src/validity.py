@@ -30,37 +30,58 @@ def  label_rooms(grid):
 
     return labels, n_rooms  
 
-# flood fill from STARTS, collect keys and opening their doors
+# the most the player can reach from START, opening locked doors with keys.
+# any key opens any one locked door and is then used up, so the ORDER of
+# opening doors can matter (opening a door to a dead end can waste the key
+# needed elsewhere). this searches every order: each state is the set of
+# doors opened so far, so with at most T.MAX_LOCKED_DOORS doors there are at
+# most 2**MAX states. returns (reached, n_opened): a mask of reachable tiles in
+# the best state found (all locked doors opened if any order allows it), and
+# how many locked doors were opened there.
 def reachable_area(grid):
     start_cells = np.argwhere(grid == T.START)
     if len(start_cells) != 1:
-        return np.zeros(grid.shape, dtype=bool), set()
+        return np.zeros(grid.shape, dtype=bool), 0
     sy, sx = start_cells[0]
 
-    passable = np.isin(grid, _WALKABLE) | np.isin(grid, _UNLOCKED_DOORS)
-    keys_collected = set()
+    base = np.isin(grid, _WALKABLE) | np.isin(grid, _UNLOCKED_DOORS)
+    doors = [tuple(c) for c in np.argwhere(np.isin(grid, list(T.LOCKED_DOORS)))]
+    if len(doors) > T.MAX_LOCKED_DOORS:
+        # too many to search; already a count violation
+        doors = []
+    key_mask = grid == T.KEY
 
-    while True:
+    def reach(opened):
+        passable = base.copy()
+        for i in opened:
+            passable[doors[i]] = True
         labels, _ = ndimage.label(passable, structure=_FOUR_NEIGHB)
-        reached = labels == labels[sy, sx]
+        return labels == labels[sy, sx]
 
-        keys_collected = {int(t) for t in np.unique(grid[reached]) if t in T.KEYS}
-
-        # Open every locked door whose key is held and which the player can
-        # walk up to (it touches a reached tile).
+    best_reached, best_opened = reach(frozenset()), 0
+    seen = set()
+    stack = [frozenset()]
+    while stack:
+        opened = stack.pop()
+        if opened in seen:
+            continue
+        seen.add(opened)
+        reached = reach(opened)
+        if (len(opened), reached.sum()) > (best_opened, best_reached.sum()):
+            best_reached, best_opened = reached, len(opened)
+        if len(opened) == len(doors):
+            # every locked door opened
+            return reached, len(opened)
+        spare_keys = int(np.count_nonzero(key_mask & reached)) - len(opened)
+        if spare_keys <= 0:
+            continue
         touching = ndimage.binary_dilation(reached, structure=_FOUR_NEIGHB)
-        opened_any = False
-        for door in T.LOCKED_DOORS:
-            if T.KEY_FOR_DOOR[door] not in keys_collected:
-                continue
-            can_open = (grid == door) & touching & ~passable
-            if can_open.any():
-                passable |= can_open
-                opened_any = True
-        if not opened_any:
-            return reached, keys_collected
-        
-  
+        for i, cell in enumerate(doors):
+            if i not in opened and touching[cell]:
+                stack.append(opened | {i})
+    return best_reached, best_opened
+
+
 # check that every pair of neighbouring tiles follows ADJECENCY (will be defined in tileset.py)
 def is_adjacent(grid):
     #Every pair of neighbouring tiles must be allowed by the adjacency rules
@@ -75,30 +96,55 @@ def is_adjacent(grid):
         violations.append(("adjacency", f"tiles at ({x - 1},{y - 1}) and ({x - 1},{y})"))
     return violations
 
-# check there is one START, one EXIT, and matching key-door pairs for each colour
+# check there is one START, one EXIT, as many keys as locked doors, and not too many locked doors
 def check_counts(grid):
-    
+
     violations = []
     for tile, name in ((T.START, "start"), (T.EXIT, "exit")):
         n = int(np.count_nonzero(grid == tile))
         if n != 1:
             violations.append(("count", f"{n} {name} tiles (need exactly 1)"))
 
-    for colour in T.COLOURS:
-        n_keys = int(np.count_nonzero(grid == T.KEY[colour]))
-        n_doors = int(np.count_nonzero(
-            (grid == T.LOCKED_DOOR_HZ[colour]) | (grid == T.LOCKED_DOOR_VER[colour])))
-        if n_keys > 1:
-            violations.append(("count", f"{n_keys} {colour} keys (max 1)"))
-        if n_doors > 1:
-            violations.append(("count", f"{n_doors} {colour} locked doors (max 1)"))
-        if n_keys and not n_doors:
-            violations.append(("count", f"{colour} key has no door"))
-        if n_doors and not n_keys:
-            violations.append(("count", f"{colour} door has no key"))
+    n_keys = int(np.count_nonzero(grid == T.KEY))
+    n_doors = int(np.count_nonzero(np.isin(grid, list(T.LOCKED_DOORS))))
+    if n_keys != n_doors:
+        violations.append(("count", f"{n_keys} keys for {n_doors} locked doors (need equal)"))
+    if n_doors > T.MAX_LOCKED_DOORS:
+        violations.append(("count", f"{n_doors} locked doors (max {T.MAX_LOCKED_DOORS})"))
     return violations
 
-# check exit, everyroom and every key must be reachable (i.e blue key comes before blue door)
+# check START and EXIT are in the outer wall, between walls, on opposite sides
+def check_entrances(grid):
+    starts = np.argwhere(grid == T.START)
+    exits = np.argwhere(grid == T.EXIT)
+    if len(starts) != 1 or len(exits) != 1:
+        # already reported by check_counts
+        return []
+
+    violations = []
+    sides = {}
+    for (y, x), name in ((starts[0], "start"), (exits[0], "exit")):
+        side = T.side_of(int(x), int(y), grid.shape[1], grid.shape[0])
+        sides[name] = side
+        if side is None:
+            violations.append(("placement", f"{name} not on the outer wall"))
+            continue
+        if side == "corner":
+            violations.append(("placement", f"{name} in a corner"))
+            continue
+        if side in ("left", "right"):
+            along = [(x, y - 1), (x, y + 1)]
+        else:
+            along = [(x - 1, y), (x + 1, y)]
+        if any(grid[ny, nx] != T.WALL for nx, ny in along):
+            violations.append(("placement", f"{name} not between walls"))
+
+    if (sides["start"] in T.OPPOSITE_SIDE and sides["exit"] in T.OPPOSITE_SIDE
+            and T.OPPOSITE_SIDE[sides["start"]] != sides["exit"]):
+        violations.append(("placement", "start and exit not on opposite sides"))
+    return violations
+
+# check exit, every room, every key and every locked door can be reached (in some order of opening doors)
 def is_reachable(grid):
     
     if np.count_nonzero(grid == T.START) != 1:
@@ -112,18 +158,17 @@ def is_reachable(grid):
     if exit_cells.any() and not reached[exit_cells].any():
         violations.append(("reachability", "exit not reachable"))
 
-    for colour in T.COLOURS:
-        key_cells = grid == T.KEY[colour]
-        if key_cells.any() and not reached[key_cells].all():
-            violations.append(("reachability", f"{colour} key not reachable"))
+    # one violation per unreachable key and per locked door never opened, so
+    # the GA's fitness improves step by step as it fixes them
+    n_keys_missed = int(np.count_nonzero((grid == T.KEY) & ~reached))
+    for _ in range(n_keys_missed):
+        violations.append(("reachability", "key not reachable"))
 
-    # A locked door counts as reached once it has been opened (it then lies
-    # inside the reached area).
-    for door in T.LOCKED_DOORS:
-        door_cells = grid == door
-        if door_cells.any() and not reached[door_cells].all():
-            violations.append(("reachability",
-                               f"{T.COLOUR_OF[door]} locked door never opened"))
+    # a locked door counts as reached once it has been opened (it then lies
+    # inside the reached area)
+    locked = np.isin(grid, list(T.LOCKED_DOORS))
+    for _ in range(int(np.count_nonzero(locked & ~reached))):
+        violations.append(("reachability", "locked door never opened"))
 
     labels, n_rooms = label_rooms(grid)
     reached_rooms = set(np.unique(labels[reached])) - {0}
@@ -136,9 +181,10 @@ def is_reachable(grid):
 # runs the checks and combines the results
 def find_violations(grid):
     #gives all violations as a list of (kind, description) pairs
-    # kind is "adjacency", "count" or "reachability", so failures logged by type
+    # kind is "adjacency", "count", "placement" or "reachability", so failures logged by type
     grid = np.asarray(grid) 
-    return is_adjacent(grid) + check_counts(grid) + is_reachable(grid)
+    return (is_adjacent(grid) + check_counts(grid) +
+            check_entrances(grid) + is_reachable(grid))
 
 def is_valid(grid):
     #True if the map breaks no rule

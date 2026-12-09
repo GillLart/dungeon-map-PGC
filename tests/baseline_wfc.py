@@ -20,21 +20,19 @@ SEED = 1
 N_ATTEMPTS = 100
 N_EXAMPLES = 2          # finished maps to print at the end
 
-_COLOUR_PATTERN = re.compile(r"\b(" + "|".join(T.COLOURS) + r")\b")
-
-
 def category(kind, description):
-    """Group similar violations: hide colour names and room numbers,
-    and treat 2 or more start/exit tiles as one case."""
-    text = _COLOUR_PATTERN.sub("<colour>", description)
-    text = re.sub(r"^room \d+", "room", text)
-    text = re.sub(r"^([2-9]|\d{2,}) (start|exit)", r"2+ \2", text)
-    text = re.sub(r"^\d+ (<colour> (keys|locked doors))", r"2+ \1", text)
+    """Group similar violations by replacing numbers with N
+    (e.g. "3 keys for 2 locked doors" -> "N keys for N locked doors")."""
+    text = re.sub(r"\(\d+,\d+\)", "(x,y)", description)
+    text = re.sub(r"\d+", "N", text)
     return f"{kind}: {text}"
 
 
-START_EXIT = {"count: 0 start tiles (need exactly 1)", "count: 2+ start tiles (need exactly 1)",
-              "count: 0 exit tiles (need exactly 1)", "count: 2+ exit tiles (need exactly 1)"}
+START_EXIT = {"count: N start tiles (need exactly N)", "count: N exit tiles (need exactly N)",
+              "placement: start not on the outer wall", "placement: exit not on the outer wall",
+              "placement: start in a corner", "placement: exit in a corner",
+              "placement: start not between walls", "placement: exit not between walls",
+              "placement: start and exit not on opposite sides"}
 
 rng = np.random.default_rng(SEED)
 contradictions = valid = only_start_exit = 0
@@ -64,7 +62,7 @@ finished = N_ATTEMPTS - contradictions
 
 print("=== Settings ===")
 print(f"Grid size: {T.GRID_SIZE}   Seed: {SEED}   Attempts: {N_ATTEMPTS}")
-print(f"Colours ({len(T.COLOURS)}): {', '.join(T.COLOURS)}")
+print(f"Max locked doors: {T.MAX_LOCKED_DOORS}")
 print("Weights:", {T.TILE_CHARS[t]: w for t, w in T.WEIGHTS.items()})
 print(f"Time: {seconds:.1f} s ({seconds / N_ATTEMPTS * 1000:.0f} ms per attempt)")
 
@@ -75,7 +73,7 @@ print(f"Valid maps:              {valid}")
 print(f"Failed only start/exit:  {only_start_exit}")
 
 print("\nMaps with each kind of violation:")
-for kind in ("adjacency", "count", "reachability"):
+for kind in ("adjacency", "count", "placement", "reachability"):
     print(f"  {kind:13s} {kinds[kind]}")
 
 print("\nMaps breaking each rule (out of finished maps):")

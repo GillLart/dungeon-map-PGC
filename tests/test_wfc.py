@@ -14,6 +14,18 @@ T.GRID_SIZE = (15, 15)
 import wfc_generator as W
 from validity import is_adjacent
 
+def border_ok(g):
+    """Border is all wall except one START and one EXIT on opposite sides."""
+    border = np.zeros(g.shape, dtype=bool)
+    border[0, :] = border[-1, :] = border[:, 0] = border[:, -1] = True
+    values = g[border]
+    if (values == T.START).sum() != 1 or (values == T.EXIT).sum() != 1:
+        return False
+    if not np.isin(values, [T.WALL, T.START, T.EXIT]).all():
+        return False
+    (sy, sx), (ey, ex) = np.argwhere(g == T.START)[0], np.argwhere(g == T.EXIT)[0]
+    return T.OPPOSITE_SIDE.get(T.side_of(sx, sy)) == T.side_of(ex, ey)
+
 rng = np.random.default_rng(0)
 finished, contradictions, broken, t0 = [], 0, 0, time.perf_counter()
 for _ in range(10):
@@ -31,9 +43,8 @@ if broken:
     ok = False; print(f"FAIL  {broken} finished maps break the adjacency rules")
 else:
     print("PASS  every finished map obeys the adjacency rules")
-walls = all((g[0] == T.WALL).all() and (g[-1] == T.WALL).all() and
-            (g[:, 0] == T.WALL).all() and (g[:, -1] == T.WALL).all() for g in finished)
-print(("PASS" if walls else "FAIL") + "  every finished map has a wall border")
+walls = all(border_ok(g) for g in finished)
+print(("PASS" if walls else "FAIL") + "  wall border with START and EXIT on opposite sides")
 ok &= walls
 
 again = W.wfc_attempt(np.random.default_rng(0))

@@ -17,14 +17,14 @@ def check(name, ok, detail=""):
     failed += not ok
     print(f"{'PASS' if ok else 'FAIL'}  {name} {detail}")
 
-# Two rooms joined by a hallway between two doors, plus one enemy and a red door.
+# Two rooms joined by a hallway between two doors, plus one enemy and a locked door.
 grid = parse("""
     ###############
     #S.e#.......#.#
     #...|.......|.#
     #...#.......#X#
-    #####R#########
-    #r..........#.#
+    #####L#########
+    #k..........#.#
     ###############""")
 m = M.map_metrics(grid)
 check("rooms (2x2 rule): two rooms, hallways excluded", m["rooms"] == 2, m)

@@ -29,8 +29,10 @@ _WEIGHTS = np.array([T.WEIGHTS[t] for t in range(_N_TILES)], dtype=float)
 def wfc_attempt(rng):
     """Run the solver once. Returns a grid, or None if it hit a contradiction.
 
-    The map's outer ring is fixed to WALL before solving, matching
-    validity.py, which treats everything outside the map as wall.
+    Before solving, the map's outer ring is fixed to WALL (matching
+    validity.py, which treats everything outside the map as wall), except for
+    one START and one EXIT pre-placed on opposite sides, as for the GA.
+    WFC cannot place START or EXIT anywhere else; it fills in everything else.
     """
     width, height = T.GRID_SIZE
 
@@ -38,12 +40,22 @@ def wfc_attempt(rng):
     # from our own generator to make every attempt reproducible.
     np.random.seed(int(rng.integers(2**32)))
 
+    # choose the entrances: a random side for START, the opposite side for EXIT
+    start_side = T.SIDES[int(rng.integers(len(T.SIDES)))]
+    start_x, start_y = T.border_cell(start_side, int(rng.integers(10**6)))
+    exit_x, exit_y = T.border_cell(T.OPPOSITE_SIDE[start_side], int(rng.integers(10**6)))
+
     # shape (tiles, x, y)
     wave = wfc_solver.makeWave(_N_TILES, width, height)  
+    wave[T.START, :, :] = False
+    wave[T.EXIT, :, :] = False
     border = np.zeros((width, height), dtype=bool)
     border[0, :] = border[-1, :] = border[:, 0] = border[:, -1] = True
     wave[:, border] = False
     wave[T.WALL, border] = True
+    for (x, y), tile in (((start_x, start_y), T.START), ((exit_x, exit_y), T.EXIT)):
+        wave[:, x, y] = False
+        wave[tile, x, y] = True
 
     # Small random values only break ties between equally uncertain cells.
     tie_break = rng.random((width, height)) * 0.1
@@ -71,7 +83,7 @@ def gen_valid_map(rng, budget):
       contradictions   attempts that ended in a solver contradiction
       failed_checks    finished maps rejected by validity.py
       failure_kinds    Counter of violation kinds across rejected maps
-                       ("adjacency", "count", "reachability")
+                       ("adjacency", "count", "placement", "reachability")
     """
     result = {"grid": None, "attempts": 0, "contradictions": 0,
               "failed_checks": 0, "failure_kinds": Counter()}

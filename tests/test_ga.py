@@ -11,6 +11,18 @@ import tileset as T
 import ga_generator as G
 from validity import is_valid
 
+def border_ok(g):
+    """Border is all wall except one START and one EXIT on opposite sides."""
+    border = np.zeros(g.shape, dtype=bool)
+    border[0, :] = border[-1, :] = border[:, 0] = border[:, -1] = True
+    values = g[border]
+    if (values == T.START).sum() != 1 or (values == T.EXIT).sum() != 1:
+        return False
+    if not np.isin(values, [T.WALL, T.START, T.EXIT]).all():
+        return False
+    (sy, sx), (ey, ex) = np.argwhere(g == T.START)[0], np.argwhere(g == T.EXIT)[0]
+    return T.OPPOSITE_SIDE.get(T.side_of(sx, sy)) == T.side_of(ex, ey)
+
 ok = True
 def check(name, passed):
     global ok
@@ -21,9 +33,8 @@ random.seed(0)
 grids = [G.decode(G.random_individual()) for _ in range(200)]
 w, h = T.GRID_SIZE
 check("decoded maps have the grid size", all(g.shape == (h, w) for g in grids))
-check("decoded maps have a wall border",
-      all((g[0] == T.WALL).all() and (g[-1] == T.WALL).all() and
-          (g[:, 0] == T.WALL).all() and (g[:, -1] == T.WALL).all() for g in grids))
+check("wall border with START and EXIT on opposite sides",
+      all(border_ok(g) for g in grids))
 check("every decoded map has exactly one start and one exit",
       all((g == T.START).sum() == 1 and (g == T.EXIT).sum() == 1 for g in grids))
 

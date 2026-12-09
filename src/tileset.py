@@ -1,8 +1,11 @@
 # For tiles, adjacency rules and weights (WFC and GA will both use) 
 
 GRID_SIZE = (25,25)
-# number of colours is the max number of locked doors allowed in a map
-COLOURS = ["RED", "BLUE", "GREEN", "YELLOW", "PURPLE", "ORANGE"]
+# any key opens any one locked door and is then used up.
+# a valid map has as many keys as locked doors, and at most MAX_LOCKED_DOORS
+# locked doors (keeps the validity check fast, as it tries different orders
+# of opening doors; also caps the locked-door part of the obstacle axis)
+MAX_LOCKED_DOORS = 6
 
 # doors are either vertical or horizontal as they depend on the walls directions.
 # a wall comming from above and below: vertical door, wall coming from left and right : horizontal door
@@ -15,37 +18,15 @@ TRAP = 5
 START = 6
 EXIT = 7
 
-_next_id = 8
-KEY = {}
+KEY = 8
+LOCKED_DOOR_HZ = 9
+LOCKED_DOOR_VER = 10
 
-# if red then title ID of it will be LOCKED_DOOR_HZ["RED"] for a horizontal door
-LOCKED_DOOR_HZ ={}
-LOCKED_DOOR_VER ={}
+TILES = list(range(11))
 
-for _c in COLOURS:
-    KEY[_c] = _next_id
-    LOCKED_DOOR_HZ[_c] = _next_id + 1
-    LOCKED_DOOR_VER[_c] = _next_id + 2
-    _next_id += 3
-
-TILES = list(range(_next_id))
-
-# for colour lookups used by validity.py
-COLOUR_OF = {}
-for _c in COLOURS:
-    COLOUR_OF[KEY[_c]] = _c
-    COLOUR_OF[LOCKED_DOOR_HZ[_c]] = _c
-    COLOUR_OF[LOCKED_DOOR_VER[_c]] = _c
-
-# which key tile opens a given locked-door tile
-KEY_FOR_DOOR = {}
-for _c in COLOURS:
-    KEY_FOR_DOOR[LOCKED_DOOR_HZ[_c]] = KEY[_c] 
-    KEY_FOR_DOOR[LOCKED_DOOR_VER[_c]] = KEY[_c]
-
-KEYS = set(KEY.values())
-LOCKED_DOORS_H = set(LOCKED_DOOR_HZ.values())
-LOCKED_DOORS_V = set(LOCKED_DOOR_VER.values())
+KEYS = {KEY}
+LOCKED_DOORS_H = {LOCKED_DOOR_HZ}
+LOCKED_DOORS_V = {LOCKED_DOOR_VER}
 LOCKED_DOORS = LOCKED_DOORS_H | LOCKED_DOORS_V
 DOORS = {DOOR_HZ, DOOR_VER}    
 
@@ -63,13 +44,14 @@ WEIGHTS = {
     DOOR_VER: 0.3,
     ENEMY: 0.3,
     TRAP: 0.2,
+    # START and EXIT weights are unused: WFC never chooses them, they are
+    # pre-placed (see ENTRANCES below)
     START: 0.05,
     EXIT: 0.05,
+    KEY: 0.1,
+    LOCKED_DOOR_HZ: 0.05,
+    LOCKED_DOOR_VER: 0.05,
 }
-for _c in COLOURS:
-    WEIGHTS[KEY[_c]] = 0.05
-    WEIGHTS[LOCKED_DOOR_HZ[_c]] = 0.05
-    WEIGHTS[LOCKED_DOOR_VER[_c]] = 0.05
 
 # ADJENCENY RULES
 # Directions as (dx, dy), with y increasing downwards.
@@ -123,17 +105,54 @@ def check_rules_symmetric():
                     problems.append((a, d, b))
     return problems   
 
+# ENTRANCES: where START and EXIT may go
+# START and EXIT are entrances in the map's outer wall, like doors to the
+# outside: on the border but not in a corner, with wall on both sides along
+# the border, and on OPPOSITE sides of the map (left/right or top/bottom).
+# both generators place them this way, and validity.py checks it.
+SIDES = ("left", "right", "top", "bottom")
+OPPOSITE_SIDE = {"left": "right", "right": "left", "top": "bottom", "bottom": "top"}
+
+
+def border_cell(side, i):
+    """The (x, y) of the i-th non-corner cell on a side of the map.
+
+    i is taken modulo the number of non-corner cells on that side, so any
+    whole number gives a valid position.
+    """
+    width, height = GRID_SIZE
+    if side in ("left", "right"):
+        y = 1 + i % (height - 2)
+        return (0 if side == "left" else width - 1), y
+    x = 1 + i % (width - 2)
+    return x, (0 if side == "top" else height - 1)
+
+
+def side_of(x, y, width=None, height=None):
+    """Which side of the map (x, y) is on: a side name, "corner" or None.
+
+    width and height default to GRID_SIZE; pass a grid's own size to check
+    maps of other sizes (e.g. the hand-drawn test maps).
+    """
+    if width is None:
+        width, height = GRID_SIZE
+    on_x_edge = x in (0, width - 1)
+    on_y_edge = y in (0, height - 1)
+    if on_x_edge and on_y_edge:
+        return "corner"
+    if on_x_edge:
+        return "left" if x == 0 else "right"
+    if on_y_edge:
+        return "top" if y == 0 else "bottom"
+    return None
+
+
 # Characters for printing maps while debugging
-# Keys print as the colour's lower-case initial (r, b, g) and locked doors as
-# its upper-case initial (R, B, G). Colours need different initials.
 TILE_CHARS = {
     WALL: "#", FLOOR: ".", DOOR_HZ: "-", DOOR_VER: "|",
     ENEMY: "e", TRAP: "^", START: "S", EXIT: "X",
+    KEY: "k", LOCKED_DOOR_HZ: "L", LOCKED_DOOR_VER: "L",
 }
-for _c in COLOURS:
-    TILE_CHARS[KEY[_c]] = _c[0].lower()
-    TILE_CHARS[LOCKED_DOOR_HZ[_c]] = _c[0].upper()
-    TILE_CHARS[LOCKED_DOOR_VER[_c]] = _c[0].upper()
 
 
 def print_map(grid):
@@ -145,8 +164,5 @@ def print_map(grid):
 if __name__ == "__main__":
     print("Tiles:", len(TILES))
     print("Symmetry problems:", check_rules_symmetric() or "none")
-    print("Key for each locked door:",
-          {door: KEY_FOR_DOOR[door] for door in sorted(LOCKED_DOORS)})
     print("Obstacle tiles:", sorted(OBSTACLE_TILES))
-    assert len({c[0] for c in COLOURS}) == len(COLOURS), "colour initials must differ"
     assert set(WEIGHTS) == set(TILES), "every tile needs a weight"
