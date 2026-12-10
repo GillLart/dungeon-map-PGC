@@ -67,8 +67,6 @@ def wfc_attempt(rng):
         wave[:, x + dx, y + dy] = False
         wave[T.FLOOR, x + dx, y + dy] = True        
 
-
-
     # Small random values only break ties between equally uncertain cells.
     tie_break = rng.random((width, height)) * 0.1
     location_heuristic = wfc_solver.makeEntropyLocationHeuristic(tie_break)

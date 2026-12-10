@@ -38,7 +38,7 @@ OBSTACLE_TILES = {ENEMY, TRAP} | LOCKED_DOORS
 
 # WFC weights: how often WFC picks each tile (relative, not percentages)
 WEIGHTS = {
-    WALL: 6.0,
+    WALL: 3.0,
     FLOOR: 10.0,
     DOOR_HZ: 0.3,
     DOOR_VER: 0.3,

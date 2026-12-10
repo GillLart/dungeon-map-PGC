@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+from render import save_map_png
 import tileset as T
 import ga_generator as G
 from measure import map_metrics
@@ -81,3 +82,4 @@ print(f"  Total enemies {sum(r['enemies'] for r in rows)},"
 for i, grid in enumerate(examples, 1):
     print(f"\n=== Example map {i} ===")
     T.print_map(grid)
+    save_map_png(grid, f"results/ga_example_{i}.png")

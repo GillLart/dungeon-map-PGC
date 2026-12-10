@@ -4,12 +4,14 @@ Run from the project folder, saving the output as evidence:
     python tests\baseline_wfc.py > results\baseline_wfc.txt
 """
 import re
+import argparse
 import sys
 import time
 from collections import Counter
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from measure import map_metrics
+from render import save_map_png
 
 import numpy as np
 
@@ -20,6 +22,33 @@ from validity import find_violations
 
 SEED = 1
 N_ATTEMPTS = 100
+
+# Optional command-line settings for the pilot, e.g.
+#   python tests\baseline_wfc.py --wall 3 --door 0.6
+# Anything not given keeps its value from tileset.py.
+parser = argparse.ArgumentParser(description="Baseline WFC run")
+parser.add_argument("--wall", type=float, help="WALL weight")
+parser.add_argument("--floor", type=float, help="FLOOR weight")
+parser.add_argument("--door", type=float, help="weight of each plain door direction")
+parser.add_argument("--enemy", type=float, help="ENEMY weight")
+parser.add_argument("--trap", type=float, help="TRAP weight")
+parser.add_argument("--key", type=float, help="KEY weight")
+parser.add_argument("--locked", type=float, help="weight of each locked door direction")
+parser.add_argument("--seed", type=int, default=SEED)
+parser.add_argument("--attempts", type=int, default=N_ATTEMPTS)
+args = parser.parse_args()
+SEED, N_ATTEMPTS = args.seed, args.attempts
+
+for value, tiles in ((args.wall, [T.WALL]), (args.floor, [T.FLOOR]),
+                     (args.door, [T.DOOR_HZ, T.DOOR_VER]), (args.enemy, [T.ENEMY]),
+                     (args.trap, [T.TRAP]), (args.key, [T.KEY]),
+                     (args.locked, [T.LOCKED_DOOR_HZ, T.LOCKED_DOOR_VER])):
+    if value is not None:
+        for t in tiles:
+            T.WEIGHTS[t] = value
+# wfc_generator copied the weights when it was imported, so copy them again
+W._WEIGHTS = np.array([T.WEIGHTS[t] for t in range(len(T.TILES))], dtype=float)
+
 N_EXAMPLES = 2          # finished maps to print at the end
 
 def category(kind, description):
@@ -42,6 +71,7 @@ maps_with = Counter()      # how many maps broke each rule (counted once per map
 kinds = Counter()          # how many maps had at least one violation of each kind
 examples = []
 valid_rows = []
+first_valid = None
 t0 = time.perf_counter()
 
 for _ in range(N_ATTEMPTS):
@@ -53,6 +83,8 @@ for _ in range(N_ATTEMPTS):
     if not violations:
         valid += 1
         valid_rows.append(map_metrics(grid))
+        if first_valid is None:
+            first_valid = grid
     cats = {category(k, d) for k, d in violations}
     maps_with.update(cats)
     kinds.update({k for k, _ in violations})
@@ -95,3 +127,9 @@ for cat, n in maps_with.most_common():
 for i, grid in enumerate(examples, 1):
     print(f"\n=== Example map {i} ===")
     T.print_map(grid)
+
+if first_valid is not None:
+    print("\n=== First valid map ===")
+    print(map_metrics(first_valid))
+    T.print_map(first_valid)   
+    save_map_png(first_valid, "results/first_valid_wfc_1.png") 

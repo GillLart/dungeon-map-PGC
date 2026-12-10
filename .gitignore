@@ -1,3 +1,11 @@
 ﻿.venv/
 __pycache__/
 *.pyc
+make_tiles.py
+tools
+render.py
+results/*.png
+assets/
+results/baseline_wfc_wall*
+results/baseline_ga_with_map_visual.txt
+wfc*
