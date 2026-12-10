@@ -8,6 +8,7 @@ from validity import find_violations
 KARTH_DIR = Path(__file__).resolve().parent.parent / "external" / "wfc_2019f"
 sys.path.insert(0, str(KARTH_DIR))
 from wfc import wfc_solver 
+from measure import map_metrics
 
 # as tileset.ADJACENCY[direction][i], so only the direction keys change.
 _N_TILES = len(T.TILES)
@@ -94,10 +95,10 @@ def gen_valid_map(rng, budget):
       failed_checks    finished maps rejected by validity.py
       failure_kinds    Counter of violation kinds across rejected maps
                        ("adjacency", "count", "placement", "reachability")
+      rejected         the rooms and obstacles of each rejected map        
     """
     result = {"grid": None, "attempts": 0, "contradictions": 0,
-              "failed_checks": 0, "failure_kinds": Counter()}
-
+              "failed_checks": 0, "failure_kinds": Counter(), "rejected": []}
     for _ in range(budget):
         result["attempts"] += 1
         grid = wfc_attempt(rng)
@@ -112,4 +113,6 @@ def gen_valid_map(rng, budget):
 
         result["failed_checks"] += 1
         result["failure_kinds"].update({kind for kind, _ in violations})
+        m = map_metrics(grid)
+        result["rejected"].append((m["rooms"], m["obstacles"]))
     return result

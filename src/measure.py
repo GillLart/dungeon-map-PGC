@@ -98,6 +98,72 @@ def saturation(points_wfc, points_ga, steps):
                          "evenness": evenness(hist, feasible)})
     return rows
 
+# H1: permutation test of the coverage and evenness differences
+def diversity_permutation_test(points_wfc, points_ga, n_perm=999, seed=0):
+    """Is the GA's coverage / evenness higher than WFC's by more than chance?
+
+    Shuffles which maps belong to which generator n_perm times and counts how
+    often the shuffled difference (GA - WFC) is at least as large as the real
+    one. One-sided, as H1 predicts the GA is higher. The feasible bins are
+    the same for every shuffle (all bins reached by the pooled maps).
+    Returns {"coverage_diff", "coverage_p", "evenness_diff", "evenness_p"}.
+    """
+    pooled = list(points_wfc) + list(points_ga)
+    n_wfc = len(points_wfc)
+    feasible = set(histogram(pooled))
+
+    def diffs(wfc_pts, ga_pts):
+        h_w, h_g = histogram(wfc_pts), histogram(ga_pts)
+        return (coverage(h_g, feasible) - coverage(h_w, feasible),
+                evenness(h_g, feasible) - evenness(h_w, feasible))
+
+    observed = diffs(points_wfc, points_ga)
+    rng = np.random.default_rng(seed)
+    at_least = [0, 0]
+    for _ in range(n_perm):
+        order = rng.permutation(len(pooled))
+        shuffled = [pooled[i] for i in order]
+        d = diffs(shuffled[:n_wfc], shuffled[n_wfc:])
+        for k in (0, 1):
+            at_least[k] += d[k] >= observed[k]
+    return {"coverage_diff": observed[0], "coverage_p": (at_least[0] + 1) / (n_perm + 1),
+            "evenness_diff": observed[1], "evenness_p": (at_least[1] + 1) / (n_perm + 1)}
+# H2: do WFC's rejected maps have more rooms / obstacles than its valid ones?
+def failure_trend_test(valid_points, rejected_points, n_perm=999, seed=0):
+    """One-sided permutation tests: is the mean room count, and separately the
+    mean obstacle count, higher in rejected finished maps than in valid ones?
+    (If so, WFC fails more often as rooms and obstacles increase.)
+
+    Shuffles the valid/rejected labels n_perm times and counts how often the
+    shuffled difference (rejected mean - valid mean) is at least as large as
+    the real one. Makes no assumption about the shape of the distributions.
+    Also returns the failure rate per obstacle bin, for a table or plot.
+    """
+    out = {}
+    rng = np.random.default_rng(seed)
+    for i, axis in enumerate(("rooms", "obstacles")):
+        v = np.array([p[i] for p in valid_points], dtype=float)
+        r = np.array([p[i] for p in rejected_points], dtype=float)
+        if len(v) and len(r):
+            observed = r.mean() - v.mean()
+            pooled = np.concatenate([r, v])
+            at_least = 0
+            for _ in range(n_perm):
+                shuffled = rng.permutation(pooled)
+                at_least += shuffled[:len(r)].mean() - shuffled[len(r):].mean() >= observed
+            out[f"{axis}_mean_valid"] = float(v.mean())
+            out[f"{axis}_mean_rejected"] = float(r.mean())
+            out[f"{axis}_diff"] = float(observed)
+            out[f"{axis}_p"] = (at_least + 1) / (n_perm + 1)
+    rate = {}
+    for points, failed in ((valid_points, 0), (rejected_points, 1)):
+        for _, o in points:
+            b = o // OBSTACLE_BIN_WIDTH * OBSTACLE_BIN_WIDTH
+            n, f = rate.get(b, (0, 0))
+            rate[b] = (n + 1, f + failed)
+    out["failure_rate_by_obstacles"] = {b: (f / n, n) for b, (n, f) in sorted(rate.items())}
+    return out
+
 # e-distance between the two sets of (rooms, obsticles) points, (with a permutation p-value)
 def e_distance_test(points_a, points_b, n_perm=999, seed=0, standardise=True):
     """Energy distance between two sets of (rooms, obstacles) points,

@@ -10,3 +10,5 @@ results/baseline_wfc_wall*
 results/baseline_ga_with_map_visual.txt
 wfc*
 results/pilot_table*
+results/experiment*
+results/experiment_30_2ndrun
