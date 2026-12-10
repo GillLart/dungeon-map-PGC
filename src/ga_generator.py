@@ -1,6 +1,7 @@
 #DEAP setup,, genome, decoder, fitness
 
 import random
+from collections import Counter
 
 import numpy as np
 import tileset as T
@@ -301,18 +302,25 @@ def gen_valid_map(rng, budget):
       attempts      candidate maps checked (fitness evaluations)
       generations   generations completed
       best_history  best fitness after each generation (0 = valid)
+      failed_checks candidates rejected by validity.py
+      failure_kinds Counter of violation kinds across rejected candidates
     """
     random.seed(int(rng.integers(2**32)))   # DEAP uses Python's random module
-    result = {"grid": None, "attempts": 0, "generations": 0, "best_history": []}
+    result = {"grid": None, "attempts": 0, "generations": 0, "best_history": [],
+              "failed_checks": 0, "failure_kinds": Counter()}
 
     def evaluate_all(individuals):
         for ind in individuals:
             if result["attempts"] >= budget:
                 return None
-            ind.fitness.values = toolbox.evaluate(ind)
+            # same as toolbox.evaluate, but keeps the violations to classify failures
+            violations = find_violations(decode(ind))
+            ind.fitness.values = (-len(violations),)
             result["attempts"] += 1
-            if ind.fitness.values[0] == 0:
+            if not violations:
                 return ind
+            result["failed_checks"] += 1
+            result["failure_kinds"].update({kind for kind, _ in violations})
         return None
 
     population = toolbox.population(n=POP_SIZE)

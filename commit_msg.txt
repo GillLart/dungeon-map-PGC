@@ -1,0 +1,23 @@
+﻿Freeze WFC weights from pilot; add experiment script, tables and rendering
+
+- tileset.py: WFC weights frozen from the pilot: WALL 2, KEY 0.02,
+  LOCKED_DOOR 0.01 each (47/100 valid at seed 1, best of 9 settings)
+- results/: pilot runs (wall 6, 5, 4, 3, 2; key/locked 0.05/0.025 and
+  0.02/0.01; door 1.0), each saved under its own name
+- baseline_wfc.py: weight options (--wall, --key, --locked, --door, ...),
+  summary and picture of the first valid map
+- baseline_ga.py: saves example maps as PNGs
+- tools/make_tiles.py, src/render.py: 32x32 tile images and map rendering
+- tests/pilot_table.py: pilot table for WFC and GA as CSV, LaTeX and PNG
+- measure.py: saturation() - coverage and evenness after the first n maps
+- ga_generator.py: records failed_checks and failure_kinds per run
+  (same fitness as before, results unchanged)
+- run_experiment.py: main experiment (N_MAPS runs per generator per seed,
+  shared budget of 500 candidates, seeds 2-4); maps.csv, summary.csv with
+  coverage, evenness, e-distance, Spearman and failures by type;
+  ERA heatmaps and saturation plots
+- requirements.txt: pillow, matplotlib (written as ASCII)
+
+Test run (20 maps per seed): all runs valid for both generators;
+pooled coverage WFC 0.31 vs GA 0.69, evenness 0.60 vs 0.82,
+e-distance p <= 0.001.

@@ -83,6 +83,21 @@ def evenness(hist, feasible):
             entropy -= p * math.log(p)
     return entropy / math.log(n_bins)
 
+# coverage and evenness on the first n maps, for growing n
+def saturation(points_wfc, points_ga, steps):
+    """For each n in steps, coverage and evenness of each generator's first
+    n maps. Feasible bins come from ALL maps of both generators, so every n
+    is measured against the same set of bins."""
+    feasible = feasible_bins(histogram(points_wfc), histogram(points_ga))
+    rows = []
+    for n in steps:
+        for name, points in (("WFC", points_wfc), ("GA", points_ga)):
+            hist = histogram(points[:n])
+            rows.append({"n": n, "generator": name,
+                         "coverage": coverage(hist, feasible),
+                         "evenness": evenness(hist, feasible)})
+    return rows
+
 # e-distance between the two sets of (rooms, obsticles) points, (with a permutation p-value)
 def e_distance_test(points_a, points_b, n_perm=999, seed=0, standardise=True):
     """Energy distance between two sets of (rooms, obstacles) points,
